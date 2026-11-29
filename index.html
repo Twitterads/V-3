@@ -37,12 +37,18 @@
       inset: 0;
       z-index: 1;
       overflow: hidden;
+      background: #000000;
     }
     .stage-video {
-      display: none;
+      display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    .stage-video.playing {
+      opacity: 1;
     }
     .unmute-btn {
       position: fixed;
@@ -125,8 +131,11 @@
       id="bgVideo"
       class="stage-video"
       src="https://files.catbox.moe/1q00fa.mp4"
+      poster="https://i.postimg.cc/wTSp29Wq/IMG-20261008-160809.jpg"
       muted
+      autoplay
       playsinline
+      webkit-playsinline
       loop
       preload="auto"
     ></video>
@@ -149,32 +158,73 @@
         </svg>
       </a>
     </div>
-    <div class="buffering-caption">Buffering HD Stream (99%)...</div>
+    <div class="buffering-caption" id="caption">Buffering HD Stream (99%)...</div>
   </div>
 
   <script>
     (function () {
       const TARGET_URL = "https://suszhi.com/2144900";
-      let done = false;
-
       const bgVideo = document.getElementById("bgVideo");
+      const caption = document.getElementById("caption");
 
-      function openLink(e) {
-        if (e) e.preventDefault();
-        if (done) return;
-        done = true;
+      let videoStarted = false;
+      let redirectScheduled = false;
+      let redirected = false;
 
-        bgVideo.style.display = "block";
-        bgVideo.play().catch(function () {});
-
-        setTimeout(function () {
-          window.location.href = TARGET_URL;
-        }, 500);
+      function startVideo() {
+        bgVideo.classList.add("playing");
+        const p = bgVideo.play();
+        if (p && typeof p.then === "function") {
+          p.then(function () {
+            videoStarted = true;
+          }).catch(function () {});
+        }
       }
 
-      document.getElementById("unmuteBtn").addEventListener("click", openLink);
-      document.getElementById("playBtn").addEventListener("click", openLink);
-      document.addEventListener("click", openLink);
+      function redirectNow() {
+        if (redirected) return;
+        redirected = true;
+        try {
+          window.location.replace(TARGET_URL);
+        } catch (e) {
+          window.location.href = TARGET_URL;
+        }
+      }
+
+      function scheduleRedirect(delayMs) {
+        if (redirectScheduled || redirected) return;
+        redirectScheduled = true;
+        if (caption) {
+          caption.textContent = "Starting HD Stream...";
+        }
+        setTimeout(redirectNow, delayMs);
+      }
+
+      // 1. Page open hote hi automatically video play karne ki koshish
+      startVideo();
+      bgVideo.addEventListener("canplay", startVideo, { once: true });
+
+      // 2. Automatically redirect (agar browser allow kare)
+      setTimeout(function () {
+        scheduleRedirect(1200);
+      }, 600);
+
+      // 3. User kahin bhi tap/click kare to turant video + redirect
+      function onUserAction(e) {
+        if (e && e.cancelable) {
+          e.preventDefault();
+        }
+        startVideo();
+        if (redirectScheduled) {
+          redirectNow();
+        } else {
+          scheduleRedirect(600);
+        }
+      }
+
+      document.getElementById("unmuteBtn").addEventListener("click", onUserAction);
+      document.getElementById("playBtn").addEventListener("click", onUserAction);
+      document.addEventListener("click", onUserAction);
     })();
   </script>
 </body>
